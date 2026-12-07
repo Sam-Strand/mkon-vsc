@@ -21,9 +21,3 @@ mkon-js/**
 mkon-language/**
 scripts/**
 .pnpm-store/**
-
-# Устаревшие копии: манифест ссылается только на dist/language-configuration.json
-# (его готовит scripts/prepare.mjs из mkon-language/src/), а подсветка идёт через
-# semantic tokens — contributes.grammars в манифесте нет.
-language-configuration.json
-syntaxes/**
