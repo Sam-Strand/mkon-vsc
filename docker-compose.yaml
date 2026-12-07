@@ -3,6 +3,7 @@ services:
         build: .
         volumes:
             - .:/ext
+        user: "${UID:-1000}:${GID:-1000}"
         working_dir: /ext
         stdin_open: true
         tty: true

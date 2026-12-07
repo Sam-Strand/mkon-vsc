@@ -18,4 +18,6 @@ pnpm-workspace.yaml
 **/*.map
 **/*.ts
 mkon-js/**
+mkon-language/**
+scripts/**
 .pnpm-store/**

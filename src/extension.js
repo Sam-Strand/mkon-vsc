@@ -1,5 +1,12 @@
 import * as vscode from 'vscode'
-import mkon from 'mkon'
+import {
+    FORMAT_OPTIONS,
+    SEMANTIC_TOKEN_TYPES,
+    encodeSemanticTokens,
+    formatMkon,
+    tokenize,
+    validateMkon
+} from 'mkon-language'
 
 const output = vscode.window.createOutputChannel(
     'mkon vsc',
@@ -10,19 +17,11 @@ let formatOptions = {}
 function getOptions() {
     const config = vscode.workspace.getConfiguration('mkon-vsc')
 
-    formatOptions = {
-        condense: config.get('condense'),
-        bracesSameLine: config.get('bracesSameLine'),
-        emitRootBraces: config.get('emitRootBraces'),
-        quotes: config.get('quotes'),
-        multiline: config.get('multiline'),
-        separator: config.get('separator'),
-        space: config.get('space'),
-        eol: config.get('eol'),
-        colors: config.get('colors'),
-        serializeDeterministically: config.get('serializeDeterministically'),
-        quoteChar: config.get('quoteChar')
-    }
+    // список ключей приходит из mkon-language (options.schema.json), а не из
+    // ручного перечисления — новая опция появляется в обоих местах сразу
+    formatOptions = Object.fromEntries(
+        FORMAT_OPTIONS.map(option => [option.key, config.get(option.key)])
+    )
 
     output.info('getOptions: ' + JSON.stringify(formatOptions))
 }
@@ -200,13 +199,8 @@ function toDiagnostic(document, e) {
 
 function validate(document) {
     if (document.languageId !== 'mkon') return
-    // errors включает режим восстановления: парсер читает дальше и собирает все ошибки
-    const errors = []
-    try {
-        mkon.rt.parse(document.getText(), { errors })
-    } catch (e) {
-        errors.push(e)
-    }
+    // validateMkon включает режим восстановления: парсер читает дальше и отдаёт все ошибки
+    const errors = validateMkon(document.getText())
     diagnostics.set(document.uri, errors.map(e => toDiagnostic(document, e)))
 }
 
@@ -226,19 +220,6 @@ export function activate(context) {
         document,
         options
     ) => {
-        // set default eol by current document
-        const documentEol = document.eol === vscode.EndOfLine.LF ? '\n' : '\r\n'
-        formatOptions.eol =
-            !formatOptions.eol || formatOptions.eol === 'auto'
-                ? documentEol
-                : formatOptions.eol
-
-        // set indents size
-        formatOptions.space =
-            !formatOptions.space || formatOptions.space === 'auto'
-                ? options.tabSize
-                : formatOptions.space
-
         const result = []
 
         const start = new vscode.Position(0, 0)
@@ -249,9 +230,11 @@ export function activate(context) {
         const range = new vscode.Range(start, end)
         const s = document.getText(range)
         try {
-            mkon.setEndOfLine(formatOptions.eol)
-            const parsed = mkon.rt.parse(s)
-            const formattedText = mkon.rt.stringify(parsed, formatOptions)
+            // 'auto' для space/eol заменяет сам пакет — по параметрам редактора
+            const formattedText = formatMkon(s, formatOptions, {
+                tabSize: options.tabSize,
+                eol: document.eol === vscode.EndOfLine.LF ? '\n' : '\r\n'
+            })
             result.push(new vscode.TextEdit(range, formattedText))
             return result
         } catch (e) {
@@ -297,6 +280,24 @@ export function activate(context) {
                 return ranges
             }
         })
+    )
+
+    // Подсветка — те же токены, что рисует браузерный редактор: одна
+    // реализация в mkon-language, без TextMate-грамматики и oniguruma
+    const legend = new vscode.SemanticTokensLegend(SEMANTIC_TOKEN_TYPES, [])
+    context.subscriptions.push(
+        vscode.languages.registerDocumentSemanticTokensProvider(
+            { language: 'mkon' },
+            {
+                provideDocumentSemanticTokens(document) {
+                    const text = document.getText()
+                    return new vscode.SemanticTokens(
+                        encodeSemanticTokens(text, tokenize(text))
+                    )
+                }
+            },
+            legend
+        )
     )
 }
 

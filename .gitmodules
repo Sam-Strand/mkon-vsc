@@ -1,3 +1,6 @@
 [submodule "mkon-js"]
 	path = mkon-js
 	url = https://github.com/Sam-Strand/mkon-js.git
+[submodule "mkon-language"]
+	path = mkon-language
+	url = https://github.com/Sam-Strand-org/mkon-language.git
